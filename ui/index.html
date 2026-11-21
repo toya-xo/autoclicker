@@ -1,0 +1,418 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Autoclicker</title>
+  <style>
+    /* bundled into the exe (OFL fonts, licenses in ui/fonts) so it works offline */
+    @font-face { font-family: "Press Start 2P"; src: url("fonts/PressStart2P.ttf"); }
+    @font-face { font-family: "VT323"; src: url("fonts/VT323.ttf"); }
+    :root {
+      --panel: #2a1430; --deep: #1a0c1d; --cream: #fbf3e4; --ink: #2a0f1f;
+      --pink: #ff4f8b; --pink-dark: #c22d63; --pink-soft: #ff9cc0; --shadow: #6b2448;
+      --lav: #c9b6ff; --lav-dark: #8b74d6; --dim: #b48aa8;
+      --pixel: "Press Start 2P", monospace; --body: "VT323", monospace;
+    }
+    /* themes only swap CSS variables: zero runtime cost */
+    [data-theme="mint"] {
+      --panel: #10261f; --deep: #0a1914; --pink: #3ee6a0; --pink-dark: #20a36e;
+      --pink-soft: #9cf5cf; --shadow: #1d5a44; --lav: #ffe27a; --lav-dark: #c9a93a; --dim: #86b8a3; --ink: #0a1f17;
+    }
+    [data-theme="ocean"] {
+      --panel: #121c33; --deep: #0b1222; --pink: #4fb3ff; --pink-dark: #2a7cc2;
+      --pink-soft: #9cd3ff; --shadow: #24407a; --lav: #ff9cc0; --lav-dark: #c2577f; --dim: #8aa0c4; --ink: #0b1630;
+    }
+    [data-theme="lemon"] {
+      --panel: #2b2410; --deep: #1c170a; --pink: #ffd23f; --pink-dark: #c29a1c;
+      --pink-soft: #ffe58a; --shadow: #6b5520; --lav: #ff8a5c; --lav-dark: #c25a32; --dim: #c4b07a; --ink: #2b2005;
+    }
+    [data-theme="purple"] {
+      --panel: #1f1433; --deep: #140c22; --pink: #a66bff; --pink-dark: #7442c2;
+      --pink-soft: #cfaaff; --shadow: #42266e; --lav: #ff9cc0; --lav-dark: #c2577f; --dim: #a894c4; --ink: #170a2b;
+    }
+    [data-theme="mono"] {
+      --panel: #1e1e1e; --deep: #121212; --pink: #e8e8e8; --pink-dark: #9a9a9a;
+      --pink-soft: #cfcfcf; --shadow: #4a4a4a; --lav: #8fd3ff; --lav-dark: #4f93bf; --dim: #9a9a9a; --ink: #121212;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    /* transparent window: only the card and its offset shadow are visible */
+    html, body { background: transparent; overflow: hidden; }
+    body { color: var(--cream); font-family: var(--body); user-select: none; }
+    .card {
+      width: 336px; background: var(--panel);
+      border: 6px solid var(--cream); box-shadow: 12px 12px 0 var(--shadow);
+    }
+    .bar {
+      display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px;
+      background: var(--deep); font: 7px var(--pixel); letter-spacing: 1px; cursor: default;
+    }
+    .bar .name { flex: 1; }
+    .bar .tag { margin-right: 4px; color: var(--pink-soft); }
+    .wbtn {
+      width: 20px; height: 18px; padding: 0; border: 2px solid var(--cream);
+      background: transparent; color: var(--cream); font: 8px var(--pixel);
+      cursor: pointer; line-height: 1;
+    }
+    .wbtn:hover, .wbtn[aria-pressed="true"] { background: var(--pink); color: var(--ink); border-color: var(--pink); }
+    .wbtn:focus-visible { outline: 2px solid var(--lav); }
+    .inner { margin: 6px; border: 3px solid var(--pink); padding: 18px 18px 14px; text-align: center; height: 254px; }
+    .segs { display: flex; gap: 4px; justify-content: center; margin-bottom: 8px; }
+    .segs i { width: 15px; height: 8px; background: var(--pink); opacity: .35; }
+    .segs i.lit { opacity: 1; }
+    .state { font: 7px var(--pixel); color: var(--pink-soft); letter-spacing: 2px; margin-bottom: 18px; }
+    .row { display: flex; gap: 10px; margin-bottom: 18px; text-align: left; }
+    .row { gap: 8px; }
+    .row label { flex: 1; min-width: 0;font: 7px var(--pixel); color: var(--dim); letter-spacing: 1px; }
+    input, select {
+      display: block; width: 100%; margin-top: 6px; padding: 4px 6px;
+      background: var(--deep); color: var(--cream); border: 2px solid var(--pink-soft);
+      font: 20px var(--body); outline: none; border-radius: 0;
+    }
+    input:focus, select:focus { border-color: var(--lav); }
+    .go-wrap { display: inline-block; padding: 5px; border: 3px dashed var(--cream); margin-bottom: 14px; }
+    #toggle {
+      width: 150px; padding: 16px 0; background: var(--pink); color: var(--ink);
+      border: none; font: 10px var(--pixel); letter-spacing: 3px; cursor: pointer;
+      box-shadow: inset -4px -4px 0 var(--pink-dark);
+    }
+    #toggle:hover { filter: brightness(1.08); }
+    #toggle:active { box-shadow: inset 4px 4px 0 var(--pink-dark); }
+    #toggle:focus-visible { outline: 3px solid var(--lav); outline-offset: 3px; }
+    body.running #toggle { background: var(--lav); box-shadow: inset -4px -4px 0 var(--lav-dark); }
+    .hint { font-size: 18px; color: var(--dim); }
+    .hint kbd { font: 8px var(--pixel); color: var(--pink-soft); border-bottom: 2px solid var(--pink-soft); padding: 0 2px; }
+    .title { font: 9px var(--pixel); letter-spacing: 2px; margin-bottom: 18px; color: var(--pink-soft); }
+    #hotkey { cursor: pointer; text-align: center; }
+    #hotkey.listening { border-color: var(--lav); color: var(--lav); }
+    .swatches { display: flex; gap: 8px; margin-top: 8px; }
+    .swatches button {
+      width: 34px; height: 26px; border: 2px solid var(--cream); cursor: pointer; padding: 0;
+      box-shadow: inset -4px -4px 0 rgba(0,0,0,.3);
+    }
+    .swatches button[aria-pressed="true"] { outline: 3px solid var(--lav); outline-offset: 2px; }
+    .swatches button:focus-visible { outline: 3px dashed var(--lav); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .tabs { display: flex; gap: 6px; margin: 6px 6px 0; }
+    .tabs button {
+      flex: 1; padding: 6px 0; background: var(--deep); color: var(--dim);
+      border: 3px solid var(--pink); border-bottom: none; font: 7px var(--pixel); letter-spacing: 1px; cursor: pointer;
+    }
+    .tabs button[aria-selected="true"] { background: var(--pink); color: var(--ink); }
+    .tabs button:focus-visible { outline: 2px solid var(--lav); }
+    .tabs + .inner, .tabs ~ .inner { margin-top: 0; }
+    #macro { padding: 12px 14px; }
+    #macro .state { margin-bottom: 10px; }
+    #macro .row { margin-bottom: 10px; align-items: flex-end; }
+    .mbtn {
+      flex: 1; height: 32px; padding: 0; line-height: 1; background: var(--pink); color: var(--ink); border: none;
+      font: 8px var(--pixel); letter-spacing: 2px; cursor: pointer; box-shadow: inset -3px -3px 0 var(--pink-dark);
+    }
+    .mbtn:active { box-shadow: inset 3px 3px 0 var(--pink-dark); }
+    .mbtn:focus-visible { outline: 2px solid var(--lav); outline-offset: 2px; }
+    .mbtn.on { background: var(--lav); box-shadow: inset -3px -3px 0 var(--lav-dark); }
+    .mbtn.small { flex: none; padding: 0 10px; height: 31px; font-size: 7px; letter-spacing: 1px; }
+    #macro .row > input, #macro .row > select { flex: 1; min-width: 0; margin-top: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="bar" data-tauri-drag-region>
+      <span class="name" data-tauri-drag-region>AUTOCLICKER.EXE</span>
+      <span class="tag" id="bartag" data-tauri-drag-region>IDLE</span>
+      <button class="wbtn" id="gear" aria-label="Settings" aria-pressed="false">&#9881;</button>
+      <button class="wbtn" id="min" aria-label="Minimize">&minus;</button>
+      <button class="wbtn" id="close" aria-label="Close">X</button>
+    </div>
+
+    <div class="tabs" id="tabs" role="tablist">
+      <button role="tab" data-view="main" aria-selected="true">CLICKER</button>
+      <button role="tab" data-view="macro" aria-selected="false">MACRO</button>
+    </div>
+
+    <div class="inner" id="macro" hidden>
+      <div class="segs" id="mSegs" aria-hidden="true"></div>
+      <div class="state" id="mStatus" role="status">NO MACRO.</div>
+      <div class="row">
+        <button class="mbtn" id="rec">&#9679; RECORD</button>
+        <button class="mbtn" id="play">&#9654; PLAY</button>
+      </div>
+      <div class="row">
+        <label>SPEED
+          <select id="speed">
+            <option value="0.25">0.25x</option>
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+            <option value="4">4x</option>
+          </select>
+        </label>
+        <label>REPEAT 0=LOOP
+          <input id="repeat" type="number" min="0" value="1">
+        </label>
+      </div>
+      <div class="row">
+        <input id="mname" aria-label="Macro name" placeholder="name" maxlength="40">
+        <button class="mbtn small" id="msave">SAVE</button>
+      </div>
+      <div class="row">
+        <select id="mlist" aria-label="Load saved macro"><option value="">load...</option></select>
+        <button class="mbtn small" id="mfile">FILE...</button>
+      </div>
+    </div>
+
+    <div class="inner" id="main">
+      <div class="segs" id="segs" aria-hidden="true"></div>
+      <div class="state" id="status" role="status">STOPPED.</div>
+      <div class="row">
+        <label>DELAY MS
+          <input id="interval" type="number" min="1" value="100">
+        </label>
+        <label>BUTTON
+          <select id="button">
+            <option value="left">left</option>
+            <option value="right">right</option>
+            <option value="middle">middle</option>
+          </select>
+        </label>
+        <label>MAX CLICKS
+          <input id="max" type="number" min="0" placeholder="none">
+        </label>
+      </div>
+      <div class="go-wrap"><button id="toggle">START</button></div>
+      <div class="hint">hotkey: <kbd id="hk">F6</kbd></div>
+    </div>
+
+    <div class="inner" id="settings" hidden>
+      <div class="title">SETTINGS</div>
+      <div class="row">
+        <label>HOTKEY (CLICK, THEN PRESS KEYS)
+          <input id="hotkey" readonly value="F6">
+        </label>
+      </div>
+      <div class="row">
+        <label>THEME
+          <div class="swatches" id="swatches"></div>
+        </label>
+      </div>
+      <div class="hint" id="setmsg">esc cancels hotkey capture</div>
+    </div>
+  </div>
+
+  <script>
+    const { invoke } = window.__TAURI__.core;
+    const { listen } = window.__TAURI__.event;
+    const $ = (id) => document.getElementById(id);
+    // localStorage may throw or be empty; settings then fall back to defaults
+    const load = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+    const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+    const N = 12;
+    $("segs").innerHTML = "<i></i>".repeat(N);
+    const segs = [...$("segs").children];
+    let running = false, maxClicks = 0;
+
+    // no timer: bars only change when the backend reports clicks (max ~20x/s)
+    function fill(n) { segs.forEach((s, i) => s.classList.toggle("lit", i < n)); }
+    function onClicks(count) {
+      // with a max: bar = progress; without: 1 click = 1 bar, refills every N clicks
+      fill(maxClicks ? Math.round((count / maxClicks) * N) : (count % N) || (count ? N : 0));
+      $("status").textContent = maxClicks ? `CLICKING... ${count}/${maxClicks}` : `CLICKING... ${count}`;
+    }
+
+    function render() {
+      document.body.classList.toggle("running", running);
+      $("toggle").textContent = running ? "STOP" : "START";
+      bar();
+      if (running) { fill(0); onClicks(0); }
+      else { $("status").textContent = "STOPPED."; fill(N); }
+    }
+
+    async function toggle() {
+      try {
+        if (running) await invoke("stop");
+        else {
+          maxClicks = Math.max(0, parseInt($("max").value, 10) || 0);
+          await invoke("start", {
+            intervalMs: Math.max(1, parseInt($("interval").value, 10) || 100),
+            button: $("button").value,
+            maxClicks,
+          });
+        }
+        running = await invoke("is_running");
+      } catch (e) {
+        $("status").textContent = "ERROR: " + e;
+        return;
+      }
+      render();
+    }
+
+    // --- hotkey ---
+    let hotkey = load("hotkey", "F6");
+    const pretty = (k) => k.replace(/Key([A-Z])/, "$1").replace(/Digit(\d)/, "$1").toUpperCase();
+    function showHotkey() { $("hk").textContent = $("hotkey").value = pretty(hotkey); }
+
+    async function applyHotkey(next) {
+      try {
+        await invoke("set_hotkey", { key: next });
+        hotkey = next; save("hotkey", next);
+        $("setmsg").textContent = "hotkey saved";
+      } catch (e) {
+        $("setmsg").textContent = "can't use that key";
+        await invoke("set_hotkey", { key: hotkey }).catch(() => {});
+      }
+      showHotkey();
+    }
+
+    $("hotkey").addEventListener("click", () => {
+      $("hotkey").classList.add("listening");
+      $("hotkey").value = "press keys...";
+    });
+    $("hotkey").addEventListener("keydown", (e) => {
+      if (!$("hotkey").classList.contains("listening")) return;
+      e.preventDefault();
+      if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
+      $("hotkey").classList.remove("listening");
+      if (e.key === "Escape") { showHotkey(); $("setmsg").textContent = "cancelled"; return; }
+      const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift"].filter(Boolean);
+      applyHotkey([...mods, e.code].join("+"));
+    });
+    $("hotkey").addEventListener("blur", () => { $("hotkey").classList.remove("listening"); showHotkey(); });
+
+    // --- theme ---
+    const THEMES = { pink: "#ff4f8b", purple: "#a66bff", mint: "#3ee6a0", ocean: "#4fb3ff", lemon: "#ffd23f", mono: "#e8e8e8" };
+    function setTheme(name) {
+      document.documentElement.dataset.theme = name;
+      save("theme", name);
+      for (const b of $("swatches").children) b.setAttribute("aria-pressed", b.dataset.t === name);
+    }
+    for (const [name, color] of Object.entries(THEMES)) {
+      const b = document.createElement("button");
+      b.dataset.t = name; b.style.background = color; b.setAttribute("aria-label", name + " theme");
+      b.addEventListener("click", () => setTheme(name));
+      $("swatches").appendChild(b);
+    }
+
+    // --- views & window buttons ---
+    // --- views ---
+    let tab = "main";
+    function show(view) {
+      for (const v of ["main", "macro", "settings"]) $(v).hidden = v !== view;
+      $("tabs").hidden = view === "settings";
+      $("gear").setAttribute("aria-pressed", view === "settings");
+      for (const b of $("tabs").children) b.setAttribute("aria-selected", b.dataset.view === view);
+      if (view === "macro") refreshList();
+    }
+    for (const b of $("tabs").children) b.addEventListener("click", () => show(tab = b.dataset.view));
+    $("gear").addEventListener("click", () => show($("settings").hidden ? "settings" : tab));
+
+    function bar() {
+      $("bartag").textContent = running ? "LIVE" : recording ? "REC" : playing ? "PLAY" : "IDLE";
+    }
+
+    // --- macro --- (no timers: updates only come from backend events)
+    $("mSegs").innerHTML = "<i></i>".repeat(N);
+    const mSegs = [...$("mSegs").children];
+    let recording = false, playing = false, loaded = null, repeatN = 1;
+    const mfill = (n) => mSegs.forEach((s, i) => s.classList.toggle("lit", i < n));
+    const msg = (t) => { $("mStatus").textContent = t; };
+    const describe = (i) => `${i.events} EVENTS · ${(i.duration_ms / 1000).toFixed(1)}s`;
+
+    function mrender() {
+      $("rec").textContent = recording ? "■ STOP" : "● RECORD";
+      $("play").textContent = playing ? "■ STOP" : "▶ PLAY";
+      $("rec").classList.toggle("on", recording);
+      $("play").classList.toggle("on", playing);
+      $("rec").disabled = playing; $("play").disabled = recording;
+      if (!recording && !playing) { msg(loaded ? describe(loaded) : "NO MACRO."); mfill(loaded ? N : 0); }
+      bar();
+    }
+
+    async function recToggle(viaButton) {
+      try {
+        if (recording) {
+          loaded = await invoke("macro_record_stop", { viaButton });
+          recording = false;
+        } else {
+          await invoke("macro_record_start");
+          recording = true; mfill(0); msg("RECORDING... " + pretty(hotkey) + " STOPS");
+        }
+      } catch (e) { msg("ERROR: " + e); return; }
+      mrender();
+    }
+
+    async function playToggle() {
+      try {
+        if (playing) { await invoke("macro_stop"); return; } // "macro_stopped" re-renders
+        repeatN = Math.max(0, parseInt($("repeat").value, 10) || 0);
+        await invoke("macro_play", { speed: parseFloat($("speed").value), repeat: repeatN });
+        playing = true; mfill(0);
+      } catch (e) { msg("ERROR: " + e); return; }
+      mrender();
+    }
+
+    listen("macro_progress", (e) => {
+      const n = e.payload;
+      msg(repeatN ? `PLAYING ${n}/${repeatN}` : `PLAYING LOOP ${n}`);
+      mfill(repeatN ? Math.round((n / repeatN) * N) : ((n - 1) % N) + 1);
+    });
+    listen("macro_stopped", () => { playing = false; mrender(); });
+
+    async function refreshList(select) {
+      try {
+        const names = await invoke("macro_list");
+        $("mlist").innerHTML = '<option value="">load...</option>';
+        for (const n of names) $("mlist").add(new Option(n, n));
+        if (select) $("mlist").value = select;
+      } catch (e) { msg("ERROR: " + e); }
+    }
+
+    async function loadMacro(args, label) {
+      try {
+        loaded = await invoke("macro_load", args);
+        $("mname").value = label;
+      } catch (e) { msg("ERROR: " + e); return; }
+      mrender();
+    }
+
+    $("rec").addEventListener("click", () => recToggle(true));
+    $("play").addEventListener("click", playToggle);
+    $("msave").addEventListener("click", async () => {
+      try {
+        const name = await invoke("macro_save", { name: $("mname").value || "macro" });
+        $("mname").value = name; await refreshList(name); msg("SAVED: " + name);
+      } catch (e) { msg("ERROR: " + e); }
+    });
+    $("mlist").addEventListener("change", () => {
+      if ($("mlist").value) loadMacro({ name: $("mlist").value }, $("mlist").value);
+    });
+    $("mfile").addEventListener("click", async () => {
+      try {
+        const path = await invoke("plugin:dialog|open", {
+          options: { multiple: false, directory: false, filters: [{ name: "Macro", extensions: ["json"] }] },
+        });
+        if (path) loadMacro({ path }, path.split(/[\\/]/).pop().replace(/\.json$/i, ""));
+      } catch (e) { msg("ERROR: " + e); }
+    });
+
+    // hotkey follows the open tab: macro tab stops recording/playback, or plays
+    function onHotkey() {
+      if (tab !== "macro") return toggle();
+      if (recording) return recToggle(false);
+      return playToggle();
+    }
+    const win = window.__TAURI__.window.getCurrentWindow();
+    $("min").addEventListener("click", () => win.minimize());
+    $("close").addEventListener("click", () => win.close());
+    $("toggle").addEventListener("click", toggle);
+    listen("toggle", onHotkey);
+    listen("clicks", (e) => { if (running) onClicks(e.payload); });
+    listen("stopped", () => { running = false; render(); });
+
+    setTheme(load("theme", "pink"));
+    applyHotkey(hotkey);
+    render();
+    mrender();
+  </script>
+</body>
+</html>
